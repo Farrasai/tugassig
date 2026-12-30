@@ -1,0 +1,840 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SIG Rawan Bencana & Kebakaran - Jawa Tengah</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <!-- Leaflet CSS & JS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <!-- Leaflet Heat Plugin -->
+    <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            overflow: hidden;
+        }
+        #map {
+            height: 100%;
+            width: 100%;
+            z-index: 10;
+        }
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        /* Pulse animation for high risk markers */
+        .pulse-marker {
+            position: relative;
+        }
+        .pulse-ring {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            background: rgba(239, 68, 68, 0.4);
+            animation: pulse 2s infinite;
+            z-index: -1;
+        }
+        @keyframes pulse {
+            0% { transform: translate(-50%, -50%) scale(0.6); opacity: 0.9; }
+            100% { transform: translate(-50%, -50%) scale(1.6); opacity: 0; }
+        }
+        /* Custom Leaflet Popup Styling */
+        .leaflet-popup-content-wrapper {
+            border-radius: 12px;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.15);
+            padding: 0;
+            overflow: hidden;
+        }
+        .leaflet-popup-content {
+            margin: 0;
+            width: 260px !important;
+        }
+        .leaflet-popup-tip {
+            background: white;
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-800 h-screen flex flex-col">
+
+    <!-- Top Navigation Bar -->
+    <header class="bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between z-30 shadow-sm shrink-0">
+        <div class="flex items-center gap-3">
+            <button id="toggleSidebarBtn" class="lg:hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100 focus:outline-none">
+                <i class="fa-solid fa-bars text-lg"></i>
+            </button>
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-orange-500 to-red-600 flex items-center justify-center text-white shadow-md">
+                <i class="fa-solid fa-fire-flame-curved text-lg"></i>
+            </div>
+            <div>
+                <h1 class="font-bold text-slate-900 text-sm sm:text-base leading-tight">SIG Rawan Bencana & Kebakaran</h1>
+                <p class="text-xs text-slate-500 font-medium">Pemetaan Geospasial Provinsi Jawa Tengah (Demo)</p>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+            <button id="btnAddMode" onclick="toggleAddMode()" class="hidden sm:flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition border border-slate-200">
+                <i class="fa-solid fa-map-pin text-red-500"></i>
+                <span>Tambah Titik</span>
+            </button>
+            <button onclick="openTableModal()" class="flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition border border-slate-200">
+                <i class="fa-solid fa-table"></i>
+                <span class="hidden sm:inline">Data Tabel</span>
+            </button>
+            <div class="relative">
+                <button onclick="toggleExportMenu()" class="flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold bg-slate-900 text-white hover:bg-slate-800 transition shadow-sm">
+                    <i class="fa-solid fa-download"></i>
+                    <span class="hidden sm:inline">Export</span>
+                    <i class="fa-solid fa-chevron-down text-[10px] ml-0.5"></i>
+                </button>
+                <!-- Export Dropdown -->
+                <div id="exportMenu" class="hidden absolute right-0 mt-2 w-48 bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 z-50">
+                    <button onclick="exportData('csv')" class="w-full text-left px-4 py-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2.5">
+                        <i class="fa-solid fa-file-csv text-emerald-600 text-sm w-4"></i>
+                        Export ke CSV (.csv)
+                    </button>
+                    <button onclick="exportData('geojson')" class="w-full text-left px-4 py-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2.5">
+                        <i class="fa-solid fa-map-location-dot text-blue-600 text-sm w-4"></i>
+                        Export ke GeoJSON (.geojson)
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <div class="flex-1 flex relative overflow-hidden">
+
+        <!-- Sidebar Panel -->
+        <aside id="sidebar" class="w-80 bg-white border-r border-slate-200 flex flex-col z-20 absolute lg:relative inset-y-0 left-0 transform -translate-x-full lg:translate-x-0 transition-transform duration-300 ease-in-out shadow-xl lg:shadow-none shrink-0">
+            <div class="p-4 border-b border-slate-100 flex items-center justify-between lg:hidden">
+                <span class="font-semibold text-sm text-slate-800">Panel Kontrol & Filter</span>
+                <button id="closeSidebarBtn" class="p-1.5 text-slate-400 hover:text-slate-600">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <div class="flex-1 overflow-y-auto p-4 space-y-5">
+                <!-- Search Box -->
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Pencarian Lokasi</label>
+                    <div class="relative">
+                        <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                        <input type="text" id="searchInput" oninput="applyFilters()" placeholder="Cari kota, kabupaten, area..." class="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-orange-500 focus:bg-white transition">
+                    </div>
+                </div>
+
+                <!-- Summary Stats -->
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+                        <div class="text-[11px] font-medium text-slate-500">Total Titik</div>
+                        <div id="statTotal" class="text-xl font-bold text-slate-900 mt-0.5">0</div>
+                    </div>
+                    <div class="bg-red-50 border border-red-100 rounded-xl p-3">
+                        <div class="text-[11px] font-medium text-red-600">Risiko Tinggi</div>
+                        <div id="statHigh" class="text-xl font-bold text-red-700 mt-0.5">0</div>
+                    </div>
+                </div>
+
+                <!-- Layer Controls -->
+                <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200 space-y-3">
+                    <div class="text-xs font-semibold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
+                        <i class="fa-solid fa-layer-group text-orange-500"></i> Layer Peta
+                    </div>
+                    <label class="flex items-center justify-between cursor-pointer">
+                        <span class="text-sm font-medium text-slate-700">Heatmap Sebaran</span>
+                        <input type="checkbox" id="toggleHeatmap" checked onchange="toggleLayers()" class="w-4 h-4 accent-orange-500 rounded cursor-pointer">
+                    </label>
+                    <label class="flex items-center justify-between cursor-pointer">
+                        <span class="text-sm font-medium text-slate-700">Marker Titik Rawan</span>
+                        <input type="checkbox" id="toggleMarkers" checked onchange="toggleLayers()" class="w-4 h-4 accent-orange-500 rounded cursor-pointer">
+                    </label>
+                    <div class="pt-2 border-t border-slate-200">
+                        <div class="flex justify-between text-xs text-slate-500 mb-1">
+                            <span>Radius Heatmap</span>
+                            <span id="heatRadiusVal">30px</span>
+                        </div>
+                        <input type="range" id="heatRadius" min="15" max="60" value="30" oninput="updateHeatmapSettings()" class="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-orange-500">
+                    </div>
+                </div>
+
+                <!-- Filter Kategori -->
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Kategori Bencana</label>
+                    <select id="filterCategory" onchange="applyFilters()" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-orange-500">
+                        <option value="all">Semua Kategori</option>
+                        <option value="Kebakaran">Kebakaran (Hutan/Pemukiman)</option>
+                        <option value="Banjir">Banjir & Rob</option>
+                        <option value="Tanah Longsor">Tanah Longsor</option>
+                        <option value="Kekeringan">Kekeringan Ekstrem</option>
+                    </select>
+                </div>
+
+                <!-- Filter Tingkat Risiko -->
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Tingkat Risiko</label>
+                    <div class="flex flex-wrap gap-2">
+                        <button data-risk="all" onclick="setRiskFilter('all')" class="risk-btn active px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-900 bg-slate-900 text-white transition">Semua</button>
+                        <button data-risk="Tinggi" onclick="setRiskFilter('Tinggi')" class="risk-btn px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 bg-white text-red-600 hover:bg-red-50 transition">Tinggi</button>
+                        <button data-risk="Sedang" onclick="setRiskFilter('Sedang')" class="risk-btn px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 bg-white text-amber-600 hover:bg-amber-50 transition">Sedang</button>
+                        <button data-risk="Rendah" onclick="setRiskFilter('Rendah')" class="risk-btn px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 bg-white text-emerald-600 hover:bg-emerald-50 transition">Rendah</button>
+                    </div>
+                </div>
+
+                <!-- Legend -->
+                <div class="border-t border-slate-200 pt-4">
+                    <div class="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2.5">Legenda Marker</div>
+                    <div class="space-y-2 text-xs font-medium text-slate-600">
+                        <div class="flex items-center gap-2.5">
+                            <span class="w-6 h-6 rounded-full bg-red-500 text-white flex items-center justify-center shadow-sm"><i class="fa-solid fa-fire text-[10px]"></i></span>
+                            <span>Kebakaran</span>
+                        </div>
+                        <div class="flex items-center gap-2.5">
+                            <span class="w-6 h-6 rounded-full bg-blue-500 text-white flex items-center justify-center shadow-sm"><i class="fa-solid fa-water text-[10px]"></i></span>
+                            <span>Banjir & Rob</span>
+                        </div>
+                        <div class="flex items-center gap-2.5">
+                            <span class="w-6 h-6 rounded-full bg-amber-600 text-white flex items-center justify-center shadow-sm"><i class="fa-solid fa-mountain text-[10px]"></i></span>
+                            <span>Tanah Longsor</span>
+                        </div>
+                        <div class="flex items-center gap-2.5">
+                            <span class="w-6 h-6 rounded-full bg-yellow-500 text-white flex items-center justify-center shadow-sm"><i class="fa-solid fa-sun text-[10px]"></i></span>
+                            <span>Kekeringan</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Reset Filter -->
+                <button onclick="resetFilters()" class="w-full py-2 text-xs font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg transition">
+                    <i class="fa-solid fa-rotate-left mr-1.5"></i> Reset Semua Filter
+                </button>
+            </div>
+
+            <div class="p-3 border-t border-slate-200 bg-slate-50 text-[11px] text-slate-500 text-center">
+                Data titik merupakan <strong>simulasi demo</strong> untuk wilayah Jawa Tengah.
+            </div>
+        </aside>
+
+        <!-- Map Container -->
+        <main class="flex-1 relative h-full">
+            <div id="map"></div>
+
+            <!-- Add Mode Banner -->
+            <div id="addModeBanner" class="hidden absolute top-4 left-1/2 -translate-x-1/2 z-30 bg-slate-900 text-white px-4 py-2.5 rounded-full shadow-xl flex items-center gap-3 text-xs font-medium">
+                <i class="fa-solid fa-circle-info text-orange-400"></i>
+                <span>Klik lokasi pada peta untuk menambahkan titik rawan baru</span>
+                <button onclick="toggleAddMode()" class="ml-1 px-2 py-0.5 bg-slate-700 hover:bg-slate-600 rounded text-[11px]">Batal</button>
+            </div>
+
+            <!-- Mobile Add Point Floating Button -->
+            <button onclick="toggleAddMode()" class="sm:hidden fixed bottom-6 right-4 z-30 w-12 h-12 rounded-full bg-slate-900 text-white shadow-xl flex items-center justify-center hover:bg-slate-800 transition">
+                <i class="fa-solid fa-plus text-lg"></i>
+            </button>
+        </main>
+    </div>
+
+    <!-- Add Point Modal -->
+    <div id="addPointModal" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                <h3 class="font-bold text-slate-900">Tambah Titik Rawan Baru</h3>
+                <button onclick="closeAddPointModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <form id="addPointForm" onsubmit="saveNewPoint(event)" class="p-5 space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Nama Lokasi / Kejadian</label>
+                    <input type="text" id="newNama" required placeholder="Contoh: Kebakaran Lahan Gunung Ungaran" class="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-orange-500 focus:outline-none">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Kabupaten / Kota</label>
+                        <input type="text" id="newKota" required placeholder="Contoh: Kab. Semarang" class="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-orange-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Kategori</label>
+                        <select id="newKategori" class="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-orange-500 focus:outline-none">
+                            <option value="Kebakaran">Kebakaran</option>
+                            <option value="Banjir">Banjir</option>
+                            <option value="Tanah Longsor">Tanah Longsor</option>
+                            <option value="Kekeringan">Kekeringan</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Tingkat Risiko</label>
+                        <select id="newRisiko" class="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-orange-500 focus:outline-none">
+                            <option value="Tinggi">Tinggi</option>
+                            <option value="Sedang">Sedang</option>
+                            <option value="Rendah">Rendah</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Koordinat</label>
+                        <input type="text" id="newCoordsDisplay" readonly class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-500">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Deskripsi Singkat</label>
+                    <textarea id="newDesc" rows="2" placeholder="Keterangan tambahan mengenai potensi bahaya..." class="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-orange-500 focus:outline-none"></textarea>
+                </div>
+                <input type="hidden" id="newLat">
+                <input type="hidden" id="newLng">
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeAddPointModal()" class="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200">Batal</button>
+                    <button type="submit" class="px-4 py-2 rounded-lg text-xs font-semibold text-white bg-orange-600 hover:bg-orange-700">Simpan Titik</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Data Table Modal -->
+    <div id="tableModal" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-4xl w-full max-h-[85vh] flex flex-col overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
+                <div>
+                    <h3 class="font-bold text-slate-900">Daftar Titik Rawan (Terfilter)</h3>
+                    <p id="tableCountSubtitle" class="text-xs text-slate-500">Menampilkan 0 data</p>
+                </div>
+                <button onclick="closeTableModal()" class="p-2 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+            <div class="flex-1 overflow-auto p-4">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500 bg-slate-50">
+                            <th class="p-3 font-semibold rounded-tl-lg">Nama Lokasi</th>
+                            <th class="p-3 font-semibold">Kota/Kab</th>
+                            <th class="p-3 font-semibold">Kategori</th>
+                            <th class="p-3 font-semibold">Risiko</th>
+                            <th class="p-3 font-semibold">Koordinat</th>
+                            <th class="p-3 font-semibold text-center rounded-tr-lg">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tableBody" class="divide-y divide-slate-100 text-sm">
+                        <!-- Populated by JS -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-[100] hidden bg-slate-900 text-white px-4 py-2.5 rounded-xl shadow-lg text-xs font-medium flex items-center gap-2 transition-all">
+        <i id="toastIcon" class="fa-solid fa-check-circle text-emerald-400"></i>
+        <span id="toastMsg">Pesan notifikasi</span>
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. DATA DEMO JAWA TENGAH
+        // ==========================================
+        let disasterData = [
+            { id: 1, nama: "Kebakaran TPA Jatibarang", kota: "Kota Semarang", kategori: "Kebakaran", risiko: "Tinggi", intensitas: 1.0, lat: -7.0245, lng: 110.3548, desc: "Area tumpukan sampah mudah terbakar saat musim kemarau ekstrem akibat gas metana." },
+            { id: 2, nama: "Banjir Rob Kawasan Kaligawe", kota: "Kota Semarang", kategori: "Banjir", risiko: "Tinggi", intensitas: 0.9, lat: -6.9533, lng: 110.4534, desc: "Genangan rob rutin dan luapan Sungai Tenggang saat pasang air laut maksimum." },
+            { id: 3, nama: "Karhutla Lereng Gunung Merbabu", kota: "Kab. Boyolali", kategori: "Kebakaran", risiko: "Tinggi", intensitas: 0.95, lat: -7.4550, lng: 110.4400, desc: "Jalur pendakian Selo rawan kebakaran savana dan semak belukar." },
+            { id: 4, nama: "Longsor Perbukitan Dieng", kota: "Kab. Banjarnegara", kategori: "Tanah Longsor", risiko: "Tinggi", intensitas: 0.9, lat: -7.2044, lng: 109.9044, desc: "Tebing curam dengan curah hujan tinggi berpotensi menutup akses jalan utama." },
+            { id: 5, nama: "Kebakaran Hutan Jati Blora", kota: "Kab. Blora", kategori: "Kebakaran", risiko: "Sedang", intensitas: 0.7, lat: -6.9698, lng: 111.4184, desc: "Kawasan hutan produksi jati kering yang sering memicu titik api." },
+            { id: 6, nama: "Banjir Sungai Bengawan Solo", kota: "Kota Surakarta", kategori: "Banjir", risiko: "Sedang", intensitas: 0.65, lat: -7.5666, lng: 110.8283, desc: "Luapan air kiriman dari hulu di daerah Joyontakan dan Semanggi." },
+            { id: 7, nama: "Karhutla Gunung Lawu", kota: "Kab. Karanganyar", kategori: "Kebakaran", risiko: "Tinggi", intensitas: 0.92, lat: -7.6250, lng: 111.1920, desc: "Vegetasi kering dan angin kencang di puncak mempercepat penyebaran api." },
+            { id: 8, nama: "Banjir Rob Pesisir Pekalongan", kota: "Kota Pekalongan", kategori: "Banjir", risiko: "Tinggi", intensitas: 0.95, lat: -6.8620, lng: 109.6745, desc: "Penurunan muka tanah menyebabkan genangan air laut permanen di beberapa titik." },
+            { id: 9, nama: "Longsor Jalur Gumelar", kota: "Kab. Banyumas", kategori: "Tanah Longsor", risiko: "Sedang", intensitas: 0.6, lat: -7.3720, lng: 108.9950, desc: "Tanah labil di sekitar perbukitan selatan saat intensitas hujan di atas 100mm." },
+            { id: 10, nama: "Kekeringan Wonogiri Selatan", kota: "Kab. Wonogiri", kategori: "Kekeringan", risiko: "Tinggi", intensitas: 0.85, lat: -8.0250, lng: 110.8400, desc: "Kawasan karst dengan minimnya sumber air tanah saat kemarau panjang." },
+            { id: 11, nama: "Kebakaran Kawasan Industri Cilacap", kota: "Kab. Cilacap", kategori: "Kebakaran", risiko: "Sedang", intensitas: 0.75, lat: -7.7180, lng: 109.0150, desc: "Area penyimpanan bahan bakar dan logistik yang memerlukan kewaspadaan tinggi." },
+            { id: 12, nama: "Kebakaran Lahan Gunung Sindoro", kota: "Kab. Temanggung", kategori: "Kebakaran", risiko: "Sedang", intensitas: 0.7, lat: -7.3000, lng: 109.9920, desc: "Potensi kebakaran hutan lindung akibat aktivitas pembukaan lahan dan pendakian." },
+            { id: 13, nama: "Banjir Bandang Sungai Juwana", kota: "Kab. Pati", kategori: "Banjir", risiko: "Sedang", intensitas: 0.65, lat: -6.7150, lng: 111.1500, desc: "Sedimentasi sungai menyebabkan luapan ke area persawahan dan pemukiman." },
+            { id: 14, nama: "Kekeringan Grobogan Timur", kota: "Kab. Grobogan", kategori: "Kekeringan", risiko: "Sedang", intensitas: 0.6, lat: -7.0800, lng: 110.9500, desc: "Kesulitan air bersih di beberapa desa saat puncak musim kemarau." },
+            { id: 15, nama: "Longsor Pegunungan Muria", kota: "Kab. Kudus", kategori: "Tanah Longsor", risiko: "Rendah", intensitas: 0.4, lat: -6.6500, lng: 110.8800, desc: "Potensi longsor skala kecil di tebing jalan menuju desa wisata Colo." },
+            { id: 16, nama: "Kebakaran Pemukiman Padat Tegal", kota: "Kota Tegal", kategori: "Kebakaran", risiko: "Rendah", intensitas: 0.45, lat: -6.8694, lng: 109.1402, desc: "Risiko korsleting listrik pada bangunan semi permanen di area padat." },
+            { id: 17, nama: "Longsor Area Perbukitan Magelang", kota: "Kab. Magelang", kategori: "Tanah Longsor", risiko: "Sedang", intensitas: 0.6, lat: -7.4797, lng: 110.2177, desc: "Rawan pergerakan tanah di lereng Sumbing bagian timur." },
+            { id: 18, nama: "Kebakaran Savana Gunung Slamet", kota: "Kab. Purbalingga", kategori: "Kebakaran", risiko: "Tinggi", intensitas: 0.88, lat: -7.2425, lng: 109.2083, desc: "Jalur Bambangan sering terpantau hotspot pada puncak musim kemarau." }
+        ];
+
+        // State Variables
+        let activeRiskFilter = 'all';
+        let filteredData = [...disasterData];
+        let isAddMode = false;
+        let map, heatLayer, markerGroup;
+
+        // ==========================================
+        // 2. INISIALISASI PETA LEAFLET
+        // ==========================================
+        function initMap() {
+            // Pusatkan peta di Jawa Tengah
+            map = L.map('map', {
+                zoomControl: false
+            }).setView([-7.150975, 110.140259], 8);
+
+            // Basemap Layers
+            // Opsional: isi API key gratis dari carto.com/basemaps/apikey untuk mengaktifkan peta CARTO
+            const CARTO_API_KEY = '';
+
+            // Esri: tanpa API key (urutan koordinat tile {z}/{y}/{x})
+            const esri = (layanan, opsi = {}) => L.tileLayer(
+                `https://server.arcgisonline.com/ArcGIS/rest/services/${layanan}/MapServer/tile/{z}/{y}/{x}`,
+                { attribution: 'Tiles &copy; Esri', maxZoom: 19, ...opsi }
+            );
+            const petaJalan = esri('World_Street_Map');
+            const petaTopo = esri('World_Topo_Map');
+            const petaSatelit = esri('World_Imagery');
+            const petaGelap = esri('Canvas/World_Dark_Gray_Base', { maxNativeZoom: 16 });
+
+            // OSM mewajibkan header Referer: hanya tampil bila diakses via http/https, bukan file://
+            const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; OpenStreetMap contributors',
+                maxZoom: 19,
+                referrerPolicy: 'strict-origin-when-cross-origin'
+            });
+
+            const basemaps = {
+                "Peta Jalan (Default)": petaJalan,
+                "Topografi": petaTopo,
+                "Citra Satelit": petaSatelit,
+                "Peta Gelap": petaGelap,
+                "OpenStreetMap": osm
+            };
+
+            if (CARTO_API_KEY) {
+                const carto = (gaya) => L.tileLayer(
+                    `https://{s}.basemaps.cartocdn.com/${gaya}/{z}/{x}/{y}{r}.png?key=${CARTO_API_KEY}`,
+                    { attribution: '&copy; OpenStreetMap &copy; CARTO', maxZoom: 19 }
+                );
+                basemaps["CARTO Terang"] = carto('light_all');
+                basemaps["CARTO Gelap"] = carto('dark_all');
+            }
+
+            // Cadangan otomatis bila sumber basemap sama sekali gagal dimuat
+            const urutanCadangan = [petaJalan, petaTopo];
+            urutanCadangan.forEach((layer, i) => {
+                let gagal = 0;
+                let berhasil = false;
+                layer.on('tileload', () => { berhasil = true; });
+                layer.on('tileerror', () => {
+                    if (berhasil || ++gagal !== 4 || !map.hasLayer(layer)) return;
+                    const berikut = urutanCadangan[i + 1];
+                    if (berikut) {
+                        map.removeLayer(layer);
+                        berikut.addTo(map);
+                        showToast('Basemap gagal dimuat, beralih ke sumber cadangan', true);
+                    } else {
+                        showToast('Basemap tidak dapat dimuat. Periksa internet, firewall, atau proxy.', true);
+                    }
+                });
+            });
+
+            petaJalan.addTo(map);
+
+            // Zoom Control di kanan bawah
+            L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+            // Layer Switcher
+            L.control.layers(basemaps, null, { position: 'topright' }).addTo(map);
+
+            // Pastikan ukuran peta dihitung ulang setelah layout selesai
+            setTimeout(() => map.invalidateSize(), 200);
+
+            // Inisialisasi Marker Layer Group
+            markerGroup = L.layerGroup().addTo(map);
+
+            // Event klik peta untuk fitur Tambah Titik
+            map.on('click', function(e) {
+                if (isAddMode) {
+                    openAddPointModal(e.latlng.lat, e.latlng.lng);
+                }
+            });
+
+            // Render data awal
+            renderMapData();
+        }
+
+        // ==========================================
+        // 3. RENDER MARKER & HEATMAP
+        // ==========================================
+        function getCategoryStyle(kategori) {
+            switch (kategori) {
+                case 'Kebakaran':
+                    return { bg: 'bg-red-500', icon: 'fa-fire', color: '#ef4444' };
+                case 'Banjir':
+                    return { bg: 'bg-blue-500', icon: 'fa-water', color: '#3b82f6' };
+                case 'Tanah Longsor':
+                    return { bg: 'bg-amber-600', icon: 'fa-mountain', color: '#d97706' };
+                case 'Kekeringan':
+                    return { bg: 'bg-yellow-500', icon: 'fa-sun', color: '#eab308' };
+                default:
+                    return { bg: 'bg-slate-600', icon: 'fa-triangle-exclamation', color: '#475569' };
+            }
+        }
+
+        function getRiskBadge(risiko) {
+            if (risiko === 'Tinggi') return 'bg-red-100 text-red-700 border-red-200';
+            if (risiko === 'Sedang') return 'bg-amber-100 text-amber-700 border-amber-200';
+            return 'bg-emerald-100 text-emerald-700 border-emerald-200';
+        }
+
+        function renderMapData() {
+            // Update Statistik
+            document.getElementById('statTotal').textContent = filteredData.length;
+            document.getElementById('statHigh').textContent = filteredData.filter(d => d.risiko === 'Tinggi').length;
+
+            // Bersihkan Marker lama
+            markerGroup.clearLayers();
+
+            // Buat array titik untuk Heatmap
+            const heatPoints = [];
+
+            filteredData.forEach(item => {
+                // Intensitas heatmap berdasarkan risiko
+                const intensity = item.intensitas || (item.risiko === 'Tinggi' ? 0.95 : item.risiko === 'Sedang' ? 0.65 : 0.35);
+                heatPoints.push([item.lat, item.lng, intensity]);
+
+                // Buat custom marker icon
+                const style = getCategoryStyle(item.kategori);
+                const pulseHtml = item.risiko === 'Tinggi' ? '<div class="pulse-ring"></div>' : '';
+
+                const customIcon = L.divIcon({
+                    className: 'custom-div-icon',
+                    html: `
+                        <div class="pulse-marker flex items-center justify-center w-8 h-8 rounded-full ${style.bg} text-white border-2 border-white shadow-lg transition-transform hover:scale-110">
+                            ${pulseHtml}
+                            <i class="fa-solid ${style.icon} text-xs"></i>
+                        </div>
+                    `,
+                    iconSize: [32, 32],
+                    iconAnchor: [16, 16],
+                    popupAnchor: [0, -18]
+                });
+
+                const marker = L.marker([item.lat, item.lng], { icon: customIcon });
+
+                const popupContent = `
+                    <div class="p-3.5">
+                        <div class="flex items-start justify-between gap-2 mb-1.5">
+                            <span class="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded border ${getRiskBadge(item.risiko)}">
+                                Risiko ${item.risiko}
+                            </span>
+                            <span class="text-[11px] font-medium text-slate-400">${item.kategori}</span>
+                        </div>
+                        <h4 class="font-bold text-slate-900 text-sm leading-snug mb-1">${item.nama}</h4>
+                        <p class="text-xs text-slate-500 flex items-center gap-1 mb-2">
+                            <i class="fa-solid fa-location-dot text-slate-400"></i> ${item.kota}
+                        </p>
+                        <p class="text-xs text-slate-600 leading-relaxed mb-3 bg-slate-50 p-2 rounded-lg border border-slate-100">
+                            ${item.desc}
+                        </p>
+                        <div class="flex items-center justify-between text-[10px] text-slate-400 pt-2 border-t border-slate-100">
+                            <span>${item.lat.toFixed(4)}, ${item.lng.toFixed(4)}</span>
+                            <button onclick="deletePoint(${item.id})" class="text-red-500 hover:text-red-700 font-semibold flex items-center gap-1">
+                                <i class="fa-solid fa-trash-can"></i> Hapus
+                            </button>
+                        </div>
+                    </div>
+                `;
+                marker.bindPopup(popupContent);
+                markerGroup.addLayer(marker);
+            });
+
+            // Perbarui Heatmap Layer
+            if (heatLayer) {
+                map.removeLayer(heatLayer);
+            }
+            const radius = parseInt(document.getElementById('heatRadius').value, 10);
+            heatLayer = L.heatLayer(heatPoints, {
+                radius: radius,
+                blur: 20,
+                maxZoom: 12,
+                gradient: { 0.2: '#3b82f6', 0.45: '#22c55e', 0.7: '#f59e0b', 1.0: '#ef4444' }
+            });
+
+            toggleLayers();
+        }
+
+        function toggleLayers() {
+            const showHeat = document.getElementById('toggleHeatmap').checked;
+            const showMarkers = document.getElementById('toggleMarkers').checked;
+
+            if (showHeat && heatLayer) {
+                if (!map.hasLayer(heatLayer)) map.addLayer(heatLayer);
+            } else if (heatLayer) {
+                map.removeLayer(heatLayer);
+            }
+
+            if (showMarkers) {
+                if (!map.hasLayer(markerGroup)) map.addLayer(markerGroup);
+            } else {
+                map.removeLayer(markerGroup);
+            }
+        }
+
+        function updateHeatmapSettings() {
+            const val = document.getElementById('heatRadius').value;
+            document.getElementById('heatRadiusVal').textContent = val + 'px';
+            renderMapData();
+        }
+
+        // ==========================================
+        // 4. FILTER & PENCARIAN
+        // ==========================================
+        function setRiskFilter(risk) {
+            activeRiskFilter = risk;
+            document.querySelectorAll('.risk-btn').forEach(btn => {
+                if (btn.dataset.risk === risk) {
+                    btn.className = 'risk-btn active px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-900 bg-slate-900 text-white transition';
+                } else {
+                    btn.className = 'risk-btn px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 transition';
+                }
+            });
+            applyFilters();
+        }
+
+        function applyFilters() {
+            const search = document.getElementById('searchInput').value.toLowerCase();
+            const category = document.getElementById('filterCategory').value;
+
+            filteredData = disasterData.filter(item => {
+                const matchSearch = item.nama.toLowerCase().includes(search) || item.kota.toLowerCase().includes(search);
+                const matchCategory = category === 'all' || item.kategori === category;
+                const matchRisk = activeRiskFilter === 'all' || item.risiko === activeRiskFilter;
+                return matchSearch && matchCategory && matchRisk;
+            });
+
+            renderMapData();
+        }
+
+        function resetFilters() {
+            document.getElementById('searchInput').value = '';
+            document.getElementById('filterCategory').value = 'all';
+            setRiskFilter('all');
+            map.setView([-7.150975, 110.140259], 8);
+            showToast('Semua filter telah direset');
+        }
+
+        // ==========================================
+        // 5. TAMBAH & HAPUS TITIK
+        // ==========================================
+        function toggleAddMode() {
+            isAddMode = !isAddMode;
+            const banner = document.getElementById('addModeBanner');
+            const mapEl = document.getElementById('map');
+
+            if (isAddMode) {
+                banner.classList.remove('hidden');
+                mapEl.style.cursor = 'crosshair';
+            } else {
+                banner.classList.add('hidden');
+                mapEl.style.cursor = '';
+            }
+        }
+
+        function openAddPointModal(lat, lng) {
+            document.getElementById('newLat').value = lat;
+            document.getElementById('newLng').value = lng;
+            document.getElementById('newCoordsDisplay').value = `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+            document.getElementById('addPointModal').classList.remove('hidden');
+            toggleAddMode();
+        }
+
+        function closeAddPointModal() {
+            document.getElementById('addPointModal').classList.add('hidden');
+            document.getElementById('addPointForm').reset();
+        }
+
+        function saveNewPoint(e) {
+            e.preventDefault();
+            const risiko = document.getElementById('newRisiko').value;
+            const newItem = {
+                id: Date.now(),
+                nama: document.getElementById('newNama').value,
+                kota: document.getElementById('newKota').value,
+                kategori: document.getElementById('newKategori').value,
+                risiko: risiko,
+                intensitas: risiko === 'Tinggi' ? 0.95 : risiko === 'Sedang' ? 0.65 : 0.4,
+                lat: parseFloat(document.getElementById('newLat').value),
+                lng: parseFloat(document.getElementById('newLng').value),
+                desc: document.getElementById('newDesc').value || 'Titik rawan ditambahkan melalui peta interaktif.'
+            };
+
+            disasterData.unshift(newItem);
+            closeAddPointModal();
+            applyFilters();
+            map.flyTo([newItem.lat, newItem.lng], 11, { duration: 1 });
+            showToast('Titik rawan baru berhasil ditambahkan!');
+        }
+
+        function deletePoint(id) {
+            disasterData = disasterData.filter(d => d.id !== id);
+            map.closePopup();
+            applyFilters();
+            showToast('Titik berhasil dihapus dari peta');
+        }
+
+        // ==========================================
+        // 6. EXPORT DATA (CSV & GeoJSON)
+        // ==========================================
+        function toggleExportMenu() {
+            document.getElementById('exportMenu').classList.toggle('hidden');
+        }
+
+        // Tutup dropdown saat klik di luar
+        window.addEventListener('click', function(e) {
+            const menu = document.getElementById('exportMenu');
+            if (!e.target.closest('#exportMenu') && !e.target.closest('button[onclick="toggleExportMenu()"]')) {
+                menu.classList.add('hidden');
+            }
+        });
+
+        function exportData(format) {
+            document.getElementById('exportMenu').classList.add('hidden');
+            if (filteredData.length === 0) {
+                showToast('Tidak ada data untuk diexport', true);
+                return;
+            }
+
+            if (format === 'csv') {
+                const headers = ['ID', 'Nama Lokasi', 'Kota/Kab', 'Kategori', 'Tingkat Risiko', 'Latitude', 'Longitude', 'Deskripsi'];
+                const rows = filteredData.map(d => [
+                    d.id,
+                    `"${d.nama.replace(/"/g, '""')}"`,
+                    `"${d.kota.replace(/"/g, '""')}"`,
+                    d.kategori,
+                    d.risiko,
+                    d.lat,
+                    d.lng,
+                    `"${d.desc.replace(/"/g, '""')}"`
+                ]);
+                const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+                downloadFile(encodeURI(csvContent), 'sig_rawan_bencana_jateng.csv');
+                showToast('Data berhasil diexport ke CSV');
+            } else if (format === 'geojson') {
+                const geojson = {
+                    type: "FeatureCollection",
+                    features: filteredData.map(d => ({
+                        type: "Feature",
+                        geometry: { type: "Point", coordinates: [d.lng, d.lat] },
+                        properties: {
+                            id: d.id,
+                            nama: d.nama,
+                            kota: d.kota,
+                            kategori: d.kategori,
+                            risiko: d.risiko,
+                            deskripsi: d.desc
+                        }
+                    }))
+                };
+                const blob = new Blob([JSON.stringify(geojson, null, 2)], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                downloadFile(url, 'sig_rawan_bencana_jateng.geojson');
+                URL.revokeObjectURL(url);
+                showToast('Data berhasil diexport ke GeoJSON');
+            }
+        }
+
+        function downloadFile(url, filename) {
+            const link = document.createElement('a');
+            link.setAttribute('href', url);
+            link.setAttribute('download', filename);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        // ==========================================
+        // 7. DATA TABLE MODAL
+        // ==========================================
+        function openTableModal() {
+            const tbody = document.getElementById('tableBody');
+            tbody.innerHTML = '';
+            document.getElementById('tableCountSubtitle').textContent = `Menampilkan ${filteredData.length} titik rawan`;
+
+            if (filteredData.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="6" class="text-center py-8 text-slate-400">Tidak ada data yang sesuai dengan filter.</td></tr>`;
+            } else {
+                filteredData.forEach(item => {
+                    const tr = document.createElement('tr');
+                    tr.className = 'hover:bg-slate-50 transition';
+                    tr.innerHTML = `
+                        <td class="p-3 font-medium text-slate-900">${item.nama}</td>
+                        <td class="p-3 text-slate-600">${item.kota}</td>
+                        <td class="p-3 text-slate-600">${item.kategori}</td>
+                        <td class="p-3"><span class="px-2 py-0.5 text-[11px] font-semibold rounded border ${getRiskBadge(item.risiko)}">${item.risiko}</span></td>
+                        <td class="p-3 text-xs text-slate-400 font-mono">${item.lat.toFixed(4)}, ${item.lng.toFixed(4)}</td>
+                        <td class="p-3 text-center">
+                            <button onclick="focusPoint(${item.lat}, ${item.lng})" class="px-2.5 py-1 bg-slate-100 hover:bg-orange-100 hover:text-orange-700 text-slate-700 rounded text-xs font-semibold transition">
+                                Lihat
+                            </button>
+                        </td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+            }
+
+            document.getElementById('tableModal').classList.remove('hidden');
+        }
+
+        function closeTableModal() {
+            document.getElementById('tableModal').classList.add('hidden');
+        }
+
+        function focusPoint(lat, lng) {
+            closeTableModal();
+            map.flyTo([lat, lng], 12, { duration: 1.2 });
+        }
+
+        // ==========================================
+        // 8. UI HELPERS (SIDEBAR & TOAST)
+        // ==========================================
+        const sidebar = document.getElementById('sidebar');
+        document.getElementById('toggleSidebarBtn').addEventListener('click', () => {
+            sidebar.classList.remove('-translate-x-full');
+        });
+        document.getElementById('closeSidebarBtn').addEventListener('click', () => {
+            sidebar.classList.add('-translate-x-full');
+        });
+
+        let toastTimeout;
+        function showToast(msg, isError = false) {
+            const toast = document.getElementById('toast');
+            const icon = document.getElementById('toastIcon');
+            document.getElementById('toastMsg').textContent = msg;
+            icon.className = isError ? 'fa-solid fa-circle-exclamation text-red-400' : 'fa-solid fa-check-circle text-emerald-400';
+            toast.classList.remove('hidden');
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 3000);
+        }
+
+        // Jalankan saat halaman selesai dimuat
+        window.onload = initMap;
+    </script>
+</body>
+</html>
